@@ -38,7 +38,7 @@ const LevelSelector = () => {
         ))}
       </select>
       <hr />
-      {level && <WordPartsList levelId={level} />}
+      {level && <WordPartsList key={level} levelId={level} />}
     </div>
   );
 }
