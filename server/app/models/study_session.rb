@@ -30,10 +30,10 @@ class StudySession < ApplicationRecord
   end
 
   def summary
-    counts = reviews.group(:result).count
-    reviewed_count = counts.values.sum
-    mastered_count = counts.fetch("mastered", 0)
-    review_rows = reviews.order(:id).map do |review|
+    ordered_reviews = reviews.sort_by(&:id)
+    reviewed_count = ordered_reviews.size
+    mastered_count = ordered_reviews.count(&:mastered?)
+    review_rows = ordered_reviews.map do |review|
       { word_part_id: review.word_part_id, result: review.result, updated_at: review.updated_at }
     end
 

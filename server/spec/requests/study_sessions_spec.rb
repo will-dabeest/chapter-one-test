@@ -1,7 +1,8 @@
 require 'rails_helper'
 
 RSpec.describe "StudySessions", type: :request do
-  let!(:phonics_level) { PhonicsLevel.create!(level_number: 1) }
+  # level_number differs from id, so looking a level up by number instead of id fails.
+  let!(:phonics_level) { PhonicsLevel.create!(level_number: 5) }
   let!(:cat) { WordPart.create!(label: "cat", phonics_level: phonics_level, position: 1) }
   let!(:dog) { WordPart.create!(label: "dog", phonics_level: phonics_level, position: 2) }
   let!(:pig) { WordPart.create!(label: "pig", phonics_level: phonics_level, position: 3) }
@@ -41,6 +42,42 @@ RSpec.describe "StudySessions", type: :request do
 
     it "returns 404 for an unknown level" do
       expect { post "/phonics_levels/0/study_sessions" }.not_to change(StudySession, :count)
+
+      expect(response).to have_http_status(:not_found)
+      expect(json).to match("error" => a_string_starting_with("Couldn't find PhonicsLevel"))
+    end
+  end
+
+  describe "GET /phonics_levels/:phonics_level_id/study_sessions" do
+    it "lists only this level's sessions, newest first, each with its summary" do
+      newer = StudySession.create!(phonics_level: phonics_level, started_at: 1.day.ago)
+      older = StudySession.create!(phonics_level: phonics_level, started_at: 2.days.ago)
+      older.record_review!(word_part: cat, result: "mastered")
+      StudySession.create!(phonics_level: PhonicsLevel.create!(level_number: 2))
+
+      get "/phonics_levels/#{phonics_level.id}/study_sessions"
+
+      expect(response).to have_http_status(:ok)
+      expect(json.map { |session| session["id"] }).to eq([ newer.id, older.id ])
+      expect(json.last).to include("reviewed_count" => 1, "mastered_percentage" => 100.0)
+    end
+
+    it "loads every session's reviews with one query, not one per session" do
+      2.times { StudySession.create!(phonics_level: phonics_level).record_review!(word_part: cat, result: "mastered") }
+      review_queries = []
+      callback = lambda do |*, payload|
+        review_queries << payload[:sql] if payload[:name] != "SCHEMA" && payload[:sql].include?("study_session_reviews")
+      end
+
+      ActiveSupport::Notifications.subscribed(callback, "sql.active_record") do
+        get "/phonics_levels/#{phonics_level.id}/study_sessions"
+      end
+
+      expect(review_queries.size).to eq(1)
+    end
+
+    it "returns 404 for an unknown level" do
+      get "/phonics_levels/0/study_sessions"
 
       expect(response).to have_http_status(:not_found)
       expect(json).to match("error" => a_string_starting_with("Couldn't find PhonicsLevel"))
@@ -157,6 +194,13 @@ RSpec.describe "StudySessions", type: :request do
 
     it "returns 400 when review is missing" do
       post "/study_sessions/#{study_session.id}/reviews", as: :json
+
+      expect(response).to have_http_status(:bad_request)
+      expect(json).to eq("error" => "param is missing or the value is empty or invalid: review")
+    end
+
+    it "returns 400 when review is not an object" do
+      post "/study_sessions/#{study_session.id}/reviews", params: { review: "x" }, as: :json
 
       expect(response).to have_http_status(:bad_request)
       expect(json).to eq("error" => "param is missing or the value is empty or invalid: review")

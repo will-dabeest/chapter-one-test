@@ -2,7 +2,7 @@ Rails.application.routes.draw do
   # Define your application routes per the DSL in https://guides.rubyonrails.org/routing.html
   resources :phonics_levels, only: [ :index ] do
     resources :word_parts, only: [ :index, :update ], shallow: true
-    resources :study_sessions, only: [ :create, :show ], shallow: true do
+    resources :study_sessions, only: [ :index, :create, :show ], shallow: true do
       member { patch :finish }
       resources :reviews, only: [ :create ], controller: "study_session_reviews"
     end
