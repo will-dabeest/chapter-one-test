@@ -46,15 +46,17 @@ RSpec.describe "StudySessions", type: :request do
 
   describe "GET /phonics_levels/:phonics_level_id/study_sessions" do
     it "lists only this level's sessions, newest first, each with its summary" do
-      newer = StudySession.create!(phonics_level: phonics_level, started_at: 1.day.ago)
-      older = StudySession.create!(phonics_level: phonics_level, started_at: 2.days.ago)
-      older.record_review!(word_part: cat, result: "mastered")
+      # Created out of time order, so neither id order matches newest first.
+      middle = StudySession.create!(phonics_level: phonics_level, started_at: 2.days.ago)
+      newest = StudySession.create!(phonics_level: phonics_level, started_at: 1.day.ago)
+      oldest = StudySession.create!(phonics_level: phonics_level, started_at: 3.days.ago)
+      oldest.record_review!(word_part: cat, result: "mastered")
       StudySession.create!(phonics_level: PhonicsLevel.create!(level_number: 2))
 
       get "/phonics_levels/#{phonics_level.id}/study_sessions"
 
       expect(response).to have_http_status(:ok)
-      expect(response.parsed_body.map { |session| session["id"] }).to eq([ newer.id, older.id ])
+      expect(response.parsed_body.map { |session| session["id"] }).to eq([ newest.id, middle.id, oldest.id ])
       expect(response.parsed_body.last).to include("reviewed_count" => 1, "mastered_percentage" => 100.0)
     end
 
