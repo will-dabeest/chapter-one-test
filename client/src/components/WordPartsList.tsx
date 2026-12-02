@@ -40,6 +40,7 @@ const WordPartsList: FC<WordPartsViewProps> = ({levelId}) => {
 
   const handleWordPartClick = (wordPartId: number) => {
     setSelectedId(wordPartId);
+    setError(null);
   }
 
   const updateStatus = async (status: WordPartStatus) => {

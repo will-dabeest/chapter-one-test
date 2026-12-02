@@ -1,6 +1,6 @@
 import {afterEach, describe, expect, it, vi} from "vitest";
 import WordPartsList from "./WordPartsList.tsx";
-import {cleanup, fireEvent, render, screen} from "@testing-library/react";
+import {act, cleanup, fireEvent, render, screen} from "@testing-library/react";
 import {WordPart} from "../types/WordPart.ts";
 
 const wordParts: WordPart[] = [
@@ -48,6 +48,10 @@ describe("WordPartsList", () => {
             method: "PATCH",
             body: JSON.stringify({word_part: {status}}),
         }));
+
+        await act(async () => {});
+        expect(part.className).toContain(colourClass);
+        expect(screen.queryByRole("alert")).toBeNull();
     });
 
     it("puts the previous colour back and shows an error when a save fails", async () => {
@@ -61,5 +65,8 @@ describe("WordPartsList", () => {
 
         expect(await screen.findByRole("alert")).toBeTruthy();
         expect(part.className).toContain("bg-green-500");
+
+        fireEvent.click(screen.getByRole("button", {name: "cd"}));
+        expect(screen.queryByRole("alert")).toBeNull();
     });
 });
