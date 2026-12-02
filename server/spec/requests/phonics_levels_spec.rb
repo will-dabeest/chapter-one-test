@@ -13,13 +13,13 @@ RSpec.describe "PhonicsLevels", type: :request do
     end
 
     def level_numbers
-      JSON.parse(response.body).map { |l| l["level_number"] }
+      response.parsed_body.map { |l| l["level_number"] }
     end
 
     it "includes word_part_count for each level" do
       get "/phonics_levels"
 
-      counts = JSON.parse(response.body).to_h { |l| [ l["level_number"], l["word_part_count"] ] }
+      counts = response.parsed_body.to_h { |l| [ l["level_number"], l["word_part_count"] ] }
       expect(counts).to eq(1 => 2, 2 => 0, 3 => 1)
     end
 

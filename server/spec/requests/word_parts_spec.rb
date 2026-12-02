@@ -10,14 +10,14 @@ RSpec.describe "WordParts", type: :request do
       get "/phonics_levels/#{phonics_level.id}/word_parts"
 
       expect(response).to have_http_status(:ok)
-      json_response = JSON.parse(response.body)
+      json_response = response.parsed_body
       expect(json_response.length).to eq(2)
     end
 
     it "returns word parts ordered by position" do
       get "/phonics_levels/#{phonics_level.id}/word_parts"
 
-      json_response = JSON.parse(response.body)
+      json_response = response.parsed_body
       expect(json_response.first["label"]).to eq("cat")
       expect(json_response.second["label"]).to eq("dog")
     end
@@ -37,14 +37,14 @@ RSpec.describe "WordParts", type: :request do
       it "filters by label" do
         get "/phonics_levels/#{phonics_level.id}/word_parts", params: { search: "ca" }
 
-        expect(JSON.parse(response.body).map { |w| w["label"] }).to eq([ "cat" ])
+        expect(response.parsed_body.map { |w| w["label"] }).to eq([ "cat" ])
       end
 
       it "treats SQL in the search term as a literal string" do
         get "/phonics_levels/#{phonics_level.id}/word_parts", params: { search: "zzz' OR label LIKE '" }
 
         expect(response).to have_http_status(:ok)
-        expect(JSON.parse(response.body)).to eq([])
+        expect(response.parsed_body).to eq([])
       end
 
       it "handles a quote in the search term" do
@@ -56,7 +56,7 @@ RSpec.describe "WordParts", type: :request do
       it "stays within the requested level" do
         get "/phonics_levels/#{phonics_level.id}%20OR%201=1/word_parts", params: { search: "o" }
 
-        expect(JSON.parse(response.body).map { |w| w["label"] }).to eq([ "dog" ])
+        expect(response.parsed_body.map { |w| w["label"] }).to eq([ "dog" ])
       end
 
       it "matches % literally" do
@@ -64,7 +64,7 @@ RSpec.describe "WordParts", type: :request do
 
         get "/phonics_levels/#{phonics_level.id}/word_parts", params: { search: "%" }
 
-        expect(JSON.parse(response.body).map { |w| w["label"] }).to eq([ "50%" ])
+        expect(response.parsed_body.map { |w| w["label"] }).to eq([ "50%" ])
       end
 
       it "matches _ literally" do
@@ -72,7 +72,7 @@ RSpec.describe "WordParts", type: :request do
 
         get "/phonics_levels/#{phonics_level.id}/word_parts", params: { search: "_" }
 
-        expect(JSON.parse(response.body).map { |w| w["label"] }).to eq([ "a_b" ])
+        expect(response.parsed_body.map { |w| w["label"] }).to eq([ "a_b" ])
       end
 
       it "does not error on an array search param" do
@@ -93,7 +93,7 @@ RSpec.describe "WordParts", type: :request do
 
         expect(response).to have_http_status(:ok)
         expect(word_part.reload.status).to eq(status)
-        expect(JSON.parse(response.body)).to eq(JSON.parse(word_part.to_json))
+        expect(response.parsed_body).to eq(JSON.parse(word_part.to_json))
       end
     end
 
@@ -101,7 +101,7 @@ RSpec.describe "WordParts", type: :request do
       patch "/word_parts/#{word_part.id}", params: { word_part: { status: "needs_practice" } }, as: :json
 
       expect(response).to have_http_status(:unprocessable_content)
-      expect(JSON.parse(response.body)).to eq("errors" => { "status" => [ "is not included in the list" ] })
+      expect(response.parsed_body).to eq("errors" => { "status" => [ "is not included in the list" ] })
       expect(word_part.reload.status).to be_nil
     end
 
@@ -109,14 +109,14 @@ RSpec.describe "WordParts", type: :request do
       patch "/word_parts/0", params: { word_part: { status: "mastered" } }, as: :json
 
       expect(response).to have_http_status(:not_found)
-      expect(JSON.parse(response.body)).to match("error" => a_string_starting_with("Couldn't find WordPart"))
+      expect(response.parsed_body).to match("error" => a_string_starting_with("Couldn't find WordPart"))
     end
 
     it "returns 400 when word_part is missing" do
       patch "/word_parts/#{word_part.id}", as: :json
 
       expect(response).to have_http_status(:bad_request)
-      expect(JSON.parse(response.body)).to eq("error" => "param is missing or the value is empty or invalid: word_part")
+      expect(response.parsed_body).to eq("error" => "param is missing or the value is empty or invalid: word_part")
     end
 
     it "ignores an unpermitted label" do
@@ -133,7 +133,7 @@ RSpec.describe "WordParts", type: :request do
 
       expect(response).to have_http_status(:ok)
       expect(word_part.reload.status).to be_nil
-      expect(JSON.parse(response.body)["status"]).to be_nil
+      expect(response.parsed_body["status"]).to be_nil
     end
   end
 end

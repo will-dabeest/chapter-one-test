@@ -1,4 +1,11 @@
 class StudySessionsController < ApplicationController
+  def index
+    study_sessions = PhonicsLevel.find(params[:phonics_level_id]).study_sessions
+      .includes(:reviews).order(started_at: :desc, id: :desc)
+
+    render json: study_sessions.map(&:summary)
+  end
+
   def create
     study_session = PhonicsLevel.find(params[:phonics_level_id]).study_sessions.create!
 
