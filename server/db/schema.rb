@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2025_02_07_173231) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_02_025322) do
   create_table "phonics_levels", force: :cascade do |t|
     t.integer "level_number", null: false
     t.datetime "created_at", null: false
@@ -20,12 +20,13 @@ ActiveRecord::Schema[8.0].define(version: 2025_02_07_173231) do
 
   create_table "word_parts", force: :cascade do |t|
     t.integer "phonics_level_id", null: false
-    t.string "label"
+    t.string "label", null: false
     t.integer "position"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.string "status"
     t.index ["phonics_level_id"], name: "index_word_parts_on_phonics_level_id"
+    t.check_constraint "status IN ('mastered', 'needs_work')", name: "word_parts_status_valid"
   end
 
   add_foreign_key "word_parts", "phonics_levels"

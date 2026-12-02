@@ -82,4 +82,58 @@ RSpec.describe "WordParts", type: :request do
       end
     end
   end
+
+  describe "PATCH /word_parts/:id" do
+    let!(:phonics_level) { PhonicsLevel.create!(level_number: 1) }
+    let!(:word_part) { WordPart.create!(label: "cat", phonics_level: phonics_level, position: 1) }
+
+    %w[ mastered needs_work ].each do |status|
+      it "saves the #{status} status and returns the word part" do
+        patch "/word_parts/#{word_part.id}", params: { word_part: { status: status } }, as: :json
+
+        expect(response).to have_http_status(:ok)
+        expect(word_part.reload.status).to eq(status)
+        expect(JSON.parse(response.body)).to eq(JSON.parse(word_part.to_json))
+      end
+    end
+
+    it "returns 422 for an unknown status" do
+      patch "/word_parts/#{word_part.id}", params: { word_part: { status: "needs_practice" } }, as: :json
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(JSON.parse(response.body)).to eq("errors" => { "status" => [ "is not included in the list" ] })
+      expect(word_part.reload.status).to be_nil
+    end
+
+    it "returns 404 for an unknown id" do
+      patch "/word_parts/0", params: { word_part: { status: "mastered" } }, as: :json
+
+      expect(response).to have_http_status(:not_found)
+      expect(JSON.parse(response.body)).to match("error" => a_string_starting_with("Couldn't find WordPart"))
+    end
+
+    it "returns 400 when word_part is missing" do
+      patch "/word_parts/#{word_part.id}", as: :json
+
+      expect(response).to have_http_status(:bad_request)
+      expect(JSON.parse(response.body)).to eq("error" => "param is missing or the value is empty or invalid: word_part")
+    end
+
+    it "ignores an unpermitted label" do
+      patch "/word_parts/#{word_part.id}", params: { word_part: { status: "mastered", label: "hacked" } }, as: :json
+
+      expect(response).to have_http_status(:ok)
+      expect(word_part.reload).to have_attributes(status: "mastered", label: "cat")
+    end
+
+    it "clears the status when given null" do
+      word_part.update!(status: "mastered")
+
+      patch "/word_parts/#{word_part.id}", params: { word_part: { status: nil } }, as: :json
+
+      expect(response).to have_http_status(:ok)
+      expect(word_part.reload.status).to be_nil
+      expect(JSON.parse(response.body)["status"]).to be_nil
+    end
+  end
 end

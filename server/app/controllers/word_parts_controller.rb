@@ -10,4 +10,11 @@ class WordPartsController < ApplicationController
 
     render json: @word_parts
   end
+
+  def update
+    word_part = WordPart.find(params[:id])
+    word_part.update!(params.expect(word_part: [ :status ]))
+
+    render json: word_part
+  end
 end
