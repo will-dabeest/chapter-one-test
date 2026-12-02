@@ -12,4 +12,5 @@ RSpec.describe PhonicsLevel, type: :model do
   end
 
   it { is_expected.to have_many(:word_parts) }
+  it { is_expected.to have_many(:study_sessions) }
 end
