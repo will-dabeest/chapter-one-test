@@ -106,6 +106,113 @@ server$ bin/dev
 client$ npm run dev
 ```
 
+## Implementation notes
+
+The sections above are the original brief. This section covers what I built for both tasks, and why.
+
+### API
+
+| Method | Path | What it does |
+|---|---|---|
+| `GET` | `/phonics_levels` | Lists the levels, each with a `word_part_count`. Optional `min_level` and `order_by` (`level_number` or `id`). |
+| `GET` | `/phonics_levels/:phonics_level_id/word_parts` | Lists a level's word parts in `position` order. Optional `search` matches part of the label. |
+| `PATCH` | `/word_parts/:id` | Saves a word part's status (Task 1). Body: `{"word_part":{"status":"mastered"}}`, where `status` is `mastered`, `needs_work` or `null`. Returns the word part. |
+| `POST` | `/phonics_levels/:phonics_level_id/study_sessions` | Starts a study session for the level (201). It takes no body, because the server sets the start time. |
+| `GET` | `/phonics_levels/:phonics_level_id/study_sessions` | Lists the level's sessions, newest first. |
+| `POST` | `/study_sessions/:study_session_id/reviews` | Saves the answer for one card. Body: `{"review":{"word_part_id":1,"result":"mastered"}}`, where `result` is `mastered` or `needs_work`. Returns 201 for a new card, or 200 when it replaces an earlier answer. |
+| `PATCH` | `/study_sessions/:id/finish` | Ends the session. Calling it again keeps the first end time. |
+| `GET` | `/study_sessions/:id` | Returns the session. |
+
+Every study session endpoint returns the session in this shape, and the list returns an array of them:
+
+```json
+{
+  "id": 1,
+  "phonics_level_id": 1,
+  "started_at": "2026-12-02T10:00:00.000Z",
+  "ended_at": "2026-12-02T10:01:30.000Z",
+  "duration_seconds": 90,
+  "reviewed_count": 2,
+  "mastered_count": 1,
+  "mastered_percentage": 50.0,
+  "reviews": [
+    { "word_part_id": 1, "result": "mastered", "updated_at": "2026-12-02T10:00:30.000Z" },
+    { "word_part_id": 2, "result": "needs_work", "updated_at": "2026-12-02T10:00:45.000Z" }
+  ]
+}
+```
+
+Errors:
+
+- **404** `{"error": "..."}` for an unknown level, word part or session in the URL.
+- **422** `{"errors": {"field": ["message"]}}` when validation fails: an unknown status or result, an unknown card, a
+  card from another level, or an answer to a finished session. An unknown card is 422, not 404, because the session in
+  the URL exists and only the body is wrong.
+- **400** `{"error": "..."}` when the body lacks the `word_part` or `review` object, for example an empty body.
+
+### Metric definitions
+
+- **Cards reviewed** (`reviewed_count`): the number of different cards answered in the session. Answering a card again
+  replaces the earlier answer, so only the last answer for each card counts.
+- **Percentage Got It** (`mastered_percentage`): `mastered_count / reviewed_count × 100`, rounded to one decimal place.
+  It is `null` until a card is answered, because 0% would wrongly say every answer was Needs Work.
+- **Duration** (`duration_seconds`): the time from `started_at` to `ended_at`, rounded to whole seconds. It is `null`
+  while the session is open.
+
+### Design decisions
+
+- **Fix the starter code first.** Before building either task, I fixed these defects in the existing code:
+  - SQL injection in the word part search and in the levels list (now bound parameters, plus an allowlist for
+    `order_by`).
+  - Word parts weren't ordered by `position`, and the spec for it passed only because of insert order.
+  - One extra query per level to count word parts (now one grouped count).
+  - The client called the status `needs_practice` while the server called it `needs_work`, which would have broken the
+    colours after a refresh.
+  - The Vite proxy didn't forward `/word_parts`.
+  - The selected card was a stale copy, the Needs Work button turned green on hover, and a client spec failed.
+- **The database enforces the data rules, not only the models.** NOT NULL columns, CHECK constraints on the status and
+  result values and on `ended_at >= started_at`, foreign keys, and a unique index on (session, card) hold even for
+  writes that skip validations. The models repeat the rules so the API can return a readable 422. Two rules need other
+  tables, so only the model checks them: the card must be in the session's level, and the session must not be finished.
+- **The server sets every timestamp.** Starting a session takes no body, and finishing sets `ended_at` only once. A
+  client clock can't produce a wrong or negative duration.
+- **Stats are computed when read, not stored.** Each response counts the session's answers, so there are no stored
+  totals to drift out of step.
+- **Each action has one write path, inside a transaction.** Every answer goes through `StudySession#record_review!`,
+  which saves the answer and the card's status together, or neither.
+- **A session answer also updates the card's `status`,** so the colours in the app show the latest answer, whether it
+  came from the buttons or from a session.
+- **One status vocabulary.** `WordPart::STATUSES` (`mastered`, `needs_work`) backs both the card status and the session
+  answer, and the client's `WordPartStatus` type uses the same two values.
+- **The card changes colour at once.** If the save fails, it goes back to its previous colour and an error appears.
+  The list holds the only copy of each card, so the list and the large card always agree.
+
+### Limits and next steps
+
+- `word_parts.status` is one global column, because the app has no users. With users, each user would have their own
+  status for each card, and their own sessions.
+- A session nobody finishes stays open, and its duration stays `null`. A scheduled job could close sessions that have
+  been idle for a while.
+- Each session keeps only the last answer for each card, not every click.
+- The session list isn't paginated, so a level with many sessions returns all of them.
+- No client code calls the study session endpoints yet. A Progress page would also need a `/study_sessions` entry in
+  the Vite proxy (`client/vite.config.ts`).
+- In the seed data, `position` starts at 0, and `wp` in level 4 is probably a typo. `word_parts.position` can still be
+  null in the database.
+
+### CI
+
+GitHub Actions (`.github/workflows/ci.yml`) runs on every pull request and every push to `main`. The server job runs
+RSpec, Brakeman and RuboCop. The client job runs ESLint, the TypeScript and Vite build, and Vitest. A ruleset on `main`
+requires both jobs to pass before a merge.
+
+Next steps for CI and deployment:
+
+- Upgrade the dependencies, then add `bundler-audit` and `npm audit` to CI. Both fail on the starter lockfiles today
+  (Rails, rack, puma and nokogiri among the gems), and fixing that is a broad upgrade unrelated to the tasks.
+- `server/Dockerfile` builds with Ruby 3.2.0, but the app uses Ruby 3.4.4.
+- The Kamal deploy config (`server/config/deploy.yml`) is still the generated placeholder, so nothing deploys.
+
 # Submitting your work
 
 Either:
